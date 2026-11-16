@@ -6,7 +6,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { HoverCard, h_flex, v_flex } from "gpui-base";
 import { exec, focused, theme, props, shared, setShared, appHome } from "herdr";
-import { PROVIDERS } from "./providers/index.js";
+import { PROVIDERS, claudeConfigDirs, configureProviders } from "./providers/index.js";
 import { barModel, cardModel, chooseDensity, hasLimits, limitsSettled, panelOnEnter, wanted } from "./lib/view.js";
 import { effectivePrefs, inPanel, isOnBar, isShown, spendOnBar, toggleFolded, toggleOnBar, togglePanel, toggleProvider, toggleShowBars, toggleShowResetTime, toggleSpendOnBar, toggleWindow } from "./lib/prefs.js";
 import { sessionOnBar, sessionView } from "./lib/session.js";
@@ -82,6 +82,7 @@ function usageBar(width, fill, tick, color, t) {
 
 export default class UsageLimits extends View {
   init(_props, cx) {
+    configureProviders(props()); // one Claude provider per account in props.claudeAccounts
     this.width = 0;
     this.panel = "limits"; // or "settings"
     this.leftAt = null;    // ms, when the pointer left the bar and the panel
@@ -128,8 +129,8 @@ export default class UsageLimits extends View {
       const spend = p.kind === "spend";
       try {
         const r = spend
-          ? await runSh([`${appHome()}/mods/${MOD}/${p.helper}`], { timeout: SPEND_TIMEOUT })
-          : await runSh([`${appHome()}/mods/${MOD}/${p.helper}`]);
+          ? await runSh([`${appHome()}/mods/${MOD}/${p.helper}`, ...(p.args ?? [])], { timeout: SPEND_TIMEOUT })
+          : await runSh([`${appHome()}/mods/${MOD}/${p.helper}`, ...(p.args ?? [])]);
         if (spend && r.code !== 0 && r.code !== 127) {
           // A failed spend helper prints nothing, which would parse as "0 tokens": say it failed.
           next = nextState(prev, errorReport(p.helper, `Couldn't count ${p.name} tokens`, now()), true);
@@ -182,6 +183,7 @@ export default class UsageLimits extends View {
           const binding = app === "codex" ? codexBinding(shared(KEY_BINDINGS), terminal, pid, shared("patchbay.chat.bindings"), shared("patchbay.sessions")?.boot) : null;
           const args = [`${appHome()}/mods/${MOD}/helpers/session.sh`, app, String(pid)];
           if (binding) args.push(binding.id, binding.identity);
+          if (app === "claude") args.push(...claudeConfigDirs()); // several accounts: try each one's folder
           const r = await runSh(args, { timeout: SESSION_TIMEOUT });
           const result = sessionReadResult(r, app, binding, pid, (info.cwd ?? "").split("/").pop());
           next = result.session;

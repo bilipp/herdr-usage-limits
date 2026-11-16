@@ -48,10 +48,17 @@ export function parse(text, now) {
   return okReport(SOURCE, now, windows, body.subscription_type ?? null);
 }
 
-export default {
+const claude = {
   id: "claude",
   name: "Claude",
   icon: "icons/claude.svg",
   helper: "helpers/claude-usage.sh",
   parse,
 };
+
+export default claude;
+
+// One account of several (providers/index.js): the helper runs the CLI with that config dir.
+export function claudeAccount({ id, name, configDir }) {
+  return { ...claude, id, name, configDir, args: [configDir] };
+}

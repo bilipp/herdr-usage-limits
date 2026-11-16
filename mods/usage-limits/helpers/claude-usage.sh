@@ -9,6 +9,22 @@
 #
 # Exit: 0 = printed the reply, 127 = claude CLI not found, 1 = no reply in 15 s.
 # Override the binary with HERDR_USAGE_CLAUDE_BIN.
+#
+# Usage: claude-usage.sh [config dir]
+# With a config dir (one of several accounts; "~/" is your home), the CLI runs with
+# CLAUDE_CONFIG_DIR set to it, except ~/.claude, Claude Code's default, which runs with
+# it unset: on macOS Claude Code names its keychain entry after CLAUDE_CONFIG_DIR when
+# that is set, so setting it to the default folder would look for a sign-in that isn't there.
+# Without one, the CLI gets Herdr's environment as it is.
+if [ -n "${1:-}" ]; then
+  case $1 in
+    "~") cfg=$HOME ;;
+    "~/"*) cfg=$HOME/${1#"~/"} ;;
+    *) cfg=$1 ;;
+  esac
+  while [ "${cfg%/}" != "$cfg" ]; do cfg=${cfg%/}; done
+  if [ "$cfg" = "$HOME/.claude" ]; then unset CLAUDE_CONFIG_DIR; else CLAUDE_CONFIG_DIR=$cfg; export CLAUDE_CONFIG_DIR; fi
+fi
 
 CLAUDE=$(command -v "${HERDR_USAGE_CLAUDE_BIN:-claude}" 2>/dev/null) || exit 127
 

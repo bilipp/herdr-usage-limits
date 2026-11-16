@@ -164,6 +164,26 @@ this row:
 
 Give the block more weight if you want the bars to stay when a window gets tight.
 
+### Several Claude accounts
+
+If you run Claude Code with more than one config directory (`CLAUDE_CONFIG_DIR`), list them
+in the block's props. Each gets its own row on the bar and its own section in the panel:
+
+```json
+{ "id": "usage-limits", "type": "block", "size": { "weight": 2.2 }, "min": 130,
+  "content": { "mod": "usage-limits", "props": { "claudeAccounts": [
+    { "configDir": "~/.claude" },
+    { "configDir": "~/.claude-work", "name": "Claude Work" } ] } } }
+```
+
+- `configDir` is required; `~/` is your home. `name` and `id` are optional: the first account
+  keeps the id `claude` (and your saved choices for it), the others get `claude-<suffix>`
+  from the folder name, e.g. `claude-work`.
+- `~/.claude` is asked with `CLAUDE_CONFIG_DIR` unset, as Claude Code's default sign-in
+  expects (on macOS its keychain entry is named after that variable when it is set).
+- The session block finds the focused session in whichever of these folders holds it.
+- Without `claudeAccounts`, nothing changes: one Claude row, from Herdr's own environment.
+
 ## What it runs
 
 - `sh`, your `claude` CLI and your `codex` CLI, each briefly, every 5 minutes. They use their own sign-ins and talk to Anthropic and OpenAI. The mod makes no network requests itself.

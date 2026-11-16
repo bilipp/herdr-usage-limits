@@ -8,9 +8,9 @@ import { MOD, HERE } from "./_util.js";
 
 const FAKE = join(HERE, "fake-cli", "claude");
 
-function run(helper, env) {
+function run(helper, env, args = []) {
   const t0 = Date.now();
-  const r = spawnSync("sh", [join(MOD, "helpers", helper)], { env: { ...process.env, ...env }, encoding: "utf8", timeout: 30000 });
+  const r = spawnSync("sh", [join(MOD, "helpers", helper), ...args], { env: { ...process.env, ...env }, encoding: "utf8", timeout: 30000 });
   assert.doesNotMatch(r.stderr ?? "", /No such file|can't open/, "helper script missing");
   return { ...r, ms: Date.now() - t0 };
 }
@@ -41,6 +41,24 @@ test("claude helper: CLI that never answers → exit 1 within 20 s and no leftov
   assert.equal(r.stdout, "");
   assert.ok(r.ms < 20000, `took ${r.ms} ms`);
   assert.equal(alive("sleep 60"), false, "hung CLI left running");
+});
+
+const configDirOf = (r) => JSON.parse(r.stdout.trim()).response.response.config_dir;
+
+test("claude helper: no config dir → Herdr's CLAUDE_CONFIG_DIR as it is", () => {
+  assert.equal(configDirOf(run("claude-usage.sh", { HERDR_USAGE_CLAUDE_BIN: FAKE, CLAUDE_CONFIG_DIR: "/somewhere" })), "/somewhere");
+});
+
+test("claude helper: a config dir → CLAUDE_CONFIG_DIR, ~/ expanded, trailing / dropped", () => {
+  const env = { HERDR_USAGE_CLAUDE_BIN: FAKE, HOME: "/home/me", CLAUDE_CONFIG_DIR: "/somewhere" };
+  assert.equal(configDirOf(run("claude-usage.sh", env, ["~/.claude-work/"])), "/home/me/.claude-work");
+  assert.equal(configDirOf(run("claude-usage.sh", env, ["/abs/dir"])), "/abs/dir");
+});
+
+test("claude helper: ~/.claude → CLAUDE_CONFIG_DIR unset, as the CLI's default sign-in expects", () => {
+  const env = { HERDR_USAGE_CLAUDE_BIN: FAKE, HOME: "/home/me", CLAUDE_CONFIG_DIR: "/home/me/.claude-work" };
+  assert.equal(configDirOf(run("claude-usage.sh", env, ["~/.claude"])), "<unset>");
+  assert.equal(configDirOf(run("claude-usage.sh", env, ["/home/me/.claude/"])), "<unset>");
 });
 
 test("codex helper: bogus bin and no sessions dir → exit 127", () => {
@@ -115,6 +133,28 @@ test("session helper, claude: prints no conversation text", () => {
 
 test("session helper, claude: unknown process → exit 1, no output", () => {
   const r = session(["claude", "999"], { CLAUDE_CONFIG_DIR: claudeHome("claude-session.jsonl") });
+  assert.deepEqual([r.status, r.stdout], [1, ""]);
+});
+
+test("session helper, claude: several config dirs → the one holding the pid's session", () => {
+  const other = mkdtempSync(join(tmpdir(), "ul-claude-empty-"));
+  const work = claudeHome("claude-session-compacted.jsonl");
+  const r = session(["claude", "123", other, work], { CLAUDE_CONFIG_DIR: claudeHome("claude-session.jsonl") });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^tokens=10364 /, "from the given dirs, not CLAUDE_CONFIG_DIR");
+});
+
+test("session helper, claude: config dirs with ~/ are under HOME", () => {
+  const home = mkdtempSync(join(tmpdir(), "ul-home-"));
+  const dir = claudeHome("claude-session.jsonl");
+  spawnSync("mv", [dir, join(home, ".claude-work")]);
+  const r = session(["claude", "123", "~/.claude", "~/.claude-work"], { HOME: home });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^tokens=182010 /);
+});
+
+test("session helper, claude: no given dir has the pid → exit 1", () => {
+  const r = session(["claude", "123", mkdtempSync(join(tmpdir(), "ul-claude-empty-"))], { CLAUDE_CONFIG_DIR: claudeHome("claude-session.jsonl") });
   assert.deepEqual([r.status, r.stdout], [1, ""]);
 });
 

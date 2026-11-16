@@ -6,6 +6,7 @@
 #   pi:       tokens=N calls=N [model=<id>]
 #
 # Usage: session.sh claude|codex|opencode|pi <pid of the agent in the terminal>
+#        session.sh claude <pid> [config dir...]   (several accounts: the first that ran it)
 #
 # Session files hold the whole conversation. Only numbers leave this script,
 # except Codex's unbound session picker (IDs and titles, never message bodies).
@@ -14,7 +15,8 @@
 #
 # Exit: 0 = printed, 1 = no reading. Codex: 2 = JSON choices requiring an explicit selection.
 # Codex accepts optional thread ID and process identity, supplied by the mod after selection.
-# Claude's files follow CLAUDE_CONFIG_DIR, then %USERPROFILE%\.claude, then ~/.claude.
+# Claude's files are in the config dirs given ("~/" is your home), else follow
+# CLAUDE_CONFIG_DIR, then %USERPROFILE%\.claude, then ~/.claude.
 # Pi's follow HERDR_USAGE_PI_HOME, then ~/.pi. A model id leaves only if it is [A-Za-z0-9._:/-]+.
 # OpenCode's database: HERDR_USAGE_OPENCODE_DB, then $XDG_DATA_HOME or ~/.local/share
 # /opencode/opencode.db, read with HERDR_USAGE_SQLITE_BIN or sqlite3 (none: exit 1).
@@ -53,15 +55,27 @@ function own(s, k,   i, t) {
 }'
 
 claude() {
-  # On Windows, Git sh's $HOME can be a network drive while Claude Code keeps
-  # its files under %USERPROFILE%, so that wins when it has a .claude folder.
-  home=$HOME
-  if [ -n "$USERPROFILE" ]; then
-    up=$(cygpath -u "$USERPROFILE" 2>/dev/null || printf '%s' "$USERPROFILE")
-    [ -d "$up/.claude" ] && home=$up
+  if [ $# -eq 0 ]; then
+    # On Windows, Git sh's $HOME can be a network drive while Claude Code keeps
+    # its files under %USERPROFILE%, so that wins when it has a .claude folder.
+    home=$HOME
+    if [ -n "$USERPROFILE" ]; then
+      up=$(cygpath -u "$USERPROFILE" 2>/dev/null || printf '%s' "$USERPROFILE")
+      [ -d "$up/.claude" ] && home=$up
+    fi
+    set -- "${CLAUDE_CONFIG_DIR:-$home/.claude}"
   fi
-  dir=${CLAUDE_CONFIG_DIR:-$home/.claude}
-  [ -f "$dir/sessions/$pid.json" ] || exit 1
+  # A running Claude Code keeps sessions/<its pid>.json in its own config dir only,
+  # so the folder that has it is the account this session belongs to.
+  dir=
+  for d in "$@"; do
+    case $d in
+      "~") d=$HOME ;;
+      "~/"*) d=$HOME/${d#"~/"} ;;
+    esac
+    if [ -f "$d/sessions/$pid.json" ]; then dir=$d; break; fi
+  done
+  [ -n "$dir" ] || exit 1
   id=$(sed -n 's/.*"sessionId":"\([^"]*\)".*/\1/p' "$dir/sessions/$pid.json")
   case "$id" in '' | *[!0-9a-zA-Z-]*) exit 1 ;; esac
   for file in "$dir"/projects/*/"$id".jsonl; do
@@ -263,7 +277,7 @@ opencode() {
 }
 
 case "$app" in
-  claude) claude ;;
+  claude) shift 2; claude "$@" ;;
   codex) exec python3 -I "$(dirname "$0")/codex-session.py" "$pid" "${3:-}" "${4:-}" ;;
   opencode) opencode ;;
   pi) pi ;;
