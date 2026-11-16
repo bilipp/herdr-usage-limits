@@ -46,6 +46,7 @@ const ok = (p, file, at = NOW) => ({ ...p.parse(read(file), at), observedAt: at 
 const STATES = () => ({
   claude: { report: ok(claude, "claude-get-usage.max.json"), lastGood: ok(claude, "claude-get-usage.max.json"), installed: true },
   codex: { report: ok(codex, "codex-app-server.plus.json"), lastGood: ok(codex, "codex-app-server.plus.json"), installed: true },
+  agy: { report: null, lastGood: null, installed: false }, // not installed: these tests are about Claude and Codex
 });
 
 test("barModel: both providers, all windows, in registry order", () => {
@@ -93,7 +94,7 @@ test("barModel: reading older than 15 min is dimmed", () => {
 });
 
 test("barModel: everything hidden → empty", () => {
-  assert.equal(barModel(STATES(), { hidden: ["claude", "codex"], hiddenWindows: [] }, NOW).empty, true);
+  assert.equal(barModel(STATES(), { hidden: ["claude", "codex", "agy"], hiddenWindows: [] }, NOW).empty, true);
   assert.equal(barModel({}, PREFS, NOW).empty, false, "unknown state = loading groups");
 });
 
@@ -200,7 +201,7 @@ test("cardModel: not installed providers are left out", () => {
 
 test("cardModel: nothing installed means no limits to show", () => {
   const gone = { report: null, lastGood: null, installed: false };
-  assert.equal(cardModel({ claude: gone, codex: gone }, NOW).empty, true);
+  assert.equal(cardModel({ claude: gone, codex: gone, agy: gone }, NOW).empty, true);
 });
 
 test("cardModel: a failing provider says why and keeps its last reading, dimmed, with its age", () => {

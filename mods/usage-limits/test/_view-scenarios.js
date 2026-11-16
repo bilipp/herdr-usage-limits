@@ -12,7 +12,12 @@ const fresh = () => ({
 });
 const error = (message) => ({ status: "error", message, plan: null, observedAt: NOW, source: "x", windows: [] });
 
-export const scenarios = {
+// Antigravity not installed (its state after the first fetch): the guard is about a Claude +
+// Codex user, and the registry lists agy too.
+const AGY_GONE = { agy: { report: null, lastGood: null, installed: false } };
+const withoutAgy = (set) => Object.fromEntries(Object.entries(set).map(([k, mk]) => [k, () => ({ ...mk(), ...AGY_GONE })]));
+
+export const scenarios = withoutAgy({
   fresh,
   failingWithLastGood: () => {
     const s = fresh();
@@ -28,12 +33,12 @@ export const scenarios = {
   },
   loadingAndMissing: () => ({ claude: { report: null, lastGood: null, installed: null }, codex: { report: null, lastGood: null, installed: false } }),
   noState: () => ({}),
-};
+});
 
 // More of the same guard: test/fixtures/view-before-extra.json is what the code at 19fda91
 // gives for these (its lib/view.js, lib/prefs.js and providers, run once from a copy).
 // Each state is drawn with each of BAR_PREFS, as main.js does: through effectivePrefs.
-export const extraScenarios = {
+export const extraScenarios = withoutAgy({
   // Claude's 5-hour reset has passed (shown as —) and Codex's weekly one too.
   expired: () => {
     const s = fresh();
@@ -51,7 +56,7 @@ export const extraScenarios = {
     return s;
   },
   fresh,
-};
+});
 
 export const BAR_PREFS = {
   defaults: undefined,

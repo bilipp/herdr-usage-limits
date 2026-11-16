@@ -164,6 +164,23 @@ this row:
 
 Give the block more weight if you want the bars to stay when a window gets tight.
 
+### Antigravity (agy)
+
+agy gives its quota (Gemini's, and Claude/GPT's through Antigravity) only to its status
+line command. To see it here, add the mod's hook to `~/.gemini/antigravity-cli/settings.json`:
+
+```json
+"statusLine": { "type": "command", "stack_with_default": true,
+  "command": "sh \"$HOME/.config/herdr-app/mods/usage-limits/helpers/agy-statusline.sh\"" }
+```
+
+- It prints nothing, so agy's own status line stays as it is, and saves only the quota, the
+  plan and the time (never the conversation) to `~/.cache/herdr-usage-limits/antigravity.json`.
+  Needs `jq`.
+- The numbers are as fresh as agy's last status line: open agy once to see them, and an old
+  reading shows dimmed. A reset that has passed since shows 0%.
+- Without agy installed, the Antigravity row stays away, as Codex's does.
+
 ### Several Claude accounts
 
 If you run Claude Code with more than one config directory (`CLAUDE_CONFIG_DIR`), list them

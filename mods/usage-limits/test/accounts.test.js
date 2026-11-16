@@ -10,7 +10,7 @@ const TWO = { claudeAccounts: [{ configDir: "~/.claude" }, { configDir: "~/.clau
 test("no accounts → the four default providers, one Claude from Herdr's environment", () => {
   for (const props of [undefined, {}, { claudeAccounts: [] }, { claudeAccounts: "nope" }, { claudeAccounts: [{}, { configDir: "" }] }]) {
     const ps = providersFor(props);
-    assert.deepEqual(ps.map((p) => p.id), ["claude", "codex", "opencode", "pi"]);
+    assert.deepEqual(ps.map((p) => p.id), ["claude", "codex", "agy", "opencode", "pi"]);
     assert.equal(ps[0].args, undefined);
     assert.deepEqual(claudeConfigDirs(ps), []);
   }
@@ -18,7 +18,7 @@ test("no accounts → the four default providers, one Claude from Herdr's enviro
 
 test("two accounts → two Claude providers first, ids and names from the folder", () => {
   const ps = providersFor(TWO);
-  assert.deepEqual(ps.map((p) => [p.id, p.name]), [["claude", "Claude"], ["claude-work", "Claude Work"], ["codex", "Codex"], ["opencode", "OpenCode"], ["pi", "Pi"]]);
+  assert.deepEqual(ps.map((p) => [p.id, p.name]), [["claude", "Claude"], ["claude-work", "Claude Work"], ["codex", "Codex"], ["agy", "Antigravity"], ["opencode", "OpenCode"], ["pi", "Pi"]]);
   assert.deepEqual(ps.slice(0, 2).map((p) => p.args), [["~/.claude"], ["~/.claude-work"]]);
   assert.equal(ps[1].helper, "helpers/claude-usage.sh");
   assert.equal(ps[1].parse(claudeReply({ limits: [{ kind: "session", percent: 40, resets_at: null }] }), NOW).windows[0].percent, 40);
@@ -49,5 +49,5 @@ test("configureProviders swaps the live list the views use by default", () => {
   } finally {
     configureProviders(undefined);
   }
-  assert.deepEqual(PROVIDERS.map((p) => p.id), ["claude", "codex", "opencode", "pi"]);
+  assert.deepEqual(PROVIDERS.map((p) => p.id), ["claude", "codex", "agy", "opencode", "pi"]);
 });

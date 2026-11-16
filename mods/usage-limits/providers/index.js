@@ -2,8 +2,9 @@ import claude, { claudeAccount } from "./claude.js";
 import codex from "./codex.js";
 import opencode from "./opencode.js";
 import pi from "./pi.js";
+import agy from "./agy.js";
 
-const DEFAULT = [claude, codex, opencode, pi];
+const DEFAULT = [claude, codex, agy, opencode, pi];
 
 // Order here is the order in the status bar and the settings popup.
 // A live binding: configureProviders() swaps it, and every importer sees the new list.
