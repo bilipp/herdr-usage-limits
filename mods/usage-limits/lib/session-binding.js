@@ -27,11 +27,20 @@ export function parseSessionChoices(text, pid) {
   } catch { return null; }
 }
 
+// Claude with several accounts: the helper names the one running the session (its place
+// in the config dirs given, from 1), also when there are no numbers yet. Else null.
+export function sessionAccount(result, app) {
+  if (app !== "claude" || (result.code !== 0 && result.code !== 1)) return null;
+  const m = /(?:^|\s)account=([1-9]\d{0,2})(?:\s|$)/.exec(result.stdout ?? "");
+  return m ? Number(m[1]) : null;
+}
+
 export function sessionReadResult(result, app, binding, pid, title) {
   const data = result.code === 0 ? parseSession(result.stdout, app) : null;
   return {
     session: data ? { data, title } : null,
     choices: app === "codex" && result.code === 2 ? parseSessionChoices(result.stdout, pid) : null,
     manual: Boolean(binding?.manual),
+    account: sessionAccount(result, app),
   };
 }

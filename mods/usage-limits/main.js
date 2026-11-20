@@ -6,7 +6,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { HoverCard, h_flex, v_flex } from "gpui-base";
 import { exec, focused, theme, props, shared, setShared, appHome } from "herdr";
-import { PROVIDERS, claudeConfigDirs, configureProviders } from "./providers/index.js";
+import { PROVIDERS, claudeAccountAt, claudeConfigDirs, configureProviders } from "./providers/index.js";
 import { barModel, cardModel, chooseDensity, hasLimits, limitsSettled, panelOnEnter, wanted } from "./lib/view.js";
 import { effectivePrefs, inPanel, isOnBar, isShown, spendOnBar, toggleFolded, toggleOnBar, togglePanel, toggleProvider, toggleShowBars, toggleShowResetTime, toggleSpendOnBar, toggleWindow } from "./lib/prefs.js";
 import { sessionOnBar, sessionView } from "./lib/session.js";
@@ -74,6 +74,9 @@ const textColor = (level, text, t) => (level === "ok" ? (text === "—" ? t.dim 
 // A limit's number always wears its level, green included; session numbers don't.
 const limitColor = (level, text, t) => (text === "—" ? t.dim : levelColor(level, t));
 
+// Marks the Claude account the focused terminal's session runs on, when there are several.
+const inUseDot = (t) => div().size(6).rounded(3).bg(t.accent).flex_none();
+
 function usageBar(width, fill, tick, color, t) {
   return div().relative().w(width).h(4).rounded(2).bg(t.border).flex_none()
     .child(div().absolute().left(0).top(0).h(4).rounded(2).w(Math.round(width * fill)).bg(color))
@@ -88,6 +91,7 @@ export default class UsageLimits extends View {
     this.leftAt = null;    // ms, when the pointer left the bar and the panel
     this.terminal = null;  // the focused terminal the session below belongs to
     this.session = null;   // { data: Session, title } or null
+    this.account = null;   // the Claude provider (one of several accounts) the focused session runs on
     this.sessionAt = 0;    // ms, last session read
     this.sessionBusy = false;
     this.sessionChoices = null;
@@ -149,8 +153,9 @@ export default class UsageLimits extends View {
   }
 
   // The session is read only while its block is in the panel or a number of it is on the bar.
+  // With several Claude accounts it's also read to mark the account the focused session runs on.
   sessionWanted(prefs) {
-    return inPanel(prefs, "session") || prefs.sessionOnBar.length > 0;
+    return inPanel(prefs, "session") || prefs.sessionOnBar.length > 0 || claudeConfigDirs().length > 1;
   }
 
   // Terminal → its agent's process → that process's session. Any step failing means
@@ -159,6 +164,7 @@ export default class UsageLimits extends View {
     if (!this.sessionWanted(this.prefs())) {
       this.session = null;
       this.sessionChoices = null;
+      this.account = null;
       return;
     }
     if (this.sessionBusy) return; // a hung hc mustn't pile up; it re-reads below if focus moved
@@ -168,6 +174,7 @@ export default class UsageLimits extends View {
     if (!terminal) {
       this.session = null;
       this.sessionChoices = null;
+      this.account = null;
       return;
     }
     this.sessionBusy = true;
@@ -175,6 +182,7 @@ export default class UsageLimits extends View {
       let next = null;
       let choices = null;
       let manual = false;
+      let account = null;
       try {
         const info = JSON.parse((await exec("hc", ["get", terminal])).stdout);
         const app = AGENTS[info.status?.app];
@@ -186,7 +194,9 @@ export default class UsageLimits extends View {
           if (app === "claude") args.push(...claudeConfigDirs()); // several accounts: try each one's folder
           const r = await runSh(args, { timeout: SESSION_TIMEOUT });
           const result = sessionReadResult(r, app, binding, pid, (info.cwd ?? "").split("/").pop());
+          account = result.account != null ? claudeAccountAt(result.account) : null;
           next = result.session;
+          if (next && account) next = { ...next, data: { ...next.data, account: account.name } };
           choices = result.choices;
           manual = result.manual;
         }
@@ -202,6 +212,7 @@ export default class UsageLimits extends View {
       this.session = this.sessionWanted(this.prefs()) ? next : null; // hidden everywhere meanwhile: dropped
       this.sessionChoices = this.sessionWanted(this.prefs()) ? choices : null;
       this.sessionManual = manual;
+      this.account = account;
       cx.notify();
     });
   }
@@ -284,7 +295,8 @@ export default class UsageLimits extends View {
     const t = theme();
     const st = states();
     const prefs = this.prefs();
-    const model = barModel(st, prefs, now());
+    const active = this.account?.id ?? null;
+    const model = barModel(st, prefs, now(), PROVIDERS, active);
     const numbers = sessionOnBar(this.session?.data, prefs);
     const numbersWidth = numbers.reduce((w, n) => w + 7 * n.text.length + 14, numbers.length ? 14 : 0);
     const density = chooseDensity(model, this.width ? this.width - 24 - numbersWidth : Infinity, prefs.showBars);
@@ -304,12 +316,13 @@ export default class UsageLimits extends View {
       content.child(
         h_flex().id(`ul-${g.providerId}`).gap(density === 0 ? 10 : 8).items_center().flex_none()
           .opacity(g.dim ? 0.55 : 1)
+          .when(g.active, (e) => e.px(6).py(1).rounded(4).bg(t.raised).child(inUseDot(t)))
           .child(providerIcon(g.providerId, g.icon, t.foreground))
           .when(g.mark != null, (e) => e.child(div().text_color(t.dim).child(g.mark)))
           .children(g.segments.map((s) => this.segment(s, density, t)))
           .when(g.spend != null, (e) => e.child(this.spendSegment(g.spend, t))));
     });
-    const panel = cardModel(st, now(), PROVIDERS, prefs);
+    const panel = cardModel(st, now(), PROVIDERS, prefs, active);
     const session = inPanel(prefs, "session") ? sessionView(this.session?.data, this.session?.title) : null;
     // With nothing to show (no CLI installed, or all of it taken out), settings are all there is.
     const empty = panel.empty && !session && !(inPanel(prefs, "session") && (this.sessionChoices || this.sessionManual));
@@ -350,6 +363,7 @@ export default class UsageLimits extends View {
       })
       .child(providerIcon(g.providerId, g.icon, t.foreground))
       .child(div().flex_none().font_semibold().child(g.name))
+      .when(g.active, (e) => e.child(h_flex().gap(4).items_center().flex_none().text_size(10).text_color(t.accent).child(inUseDot(t)).child("this session")))
       .when(g.plan != null, (e) => e.child(div().flex_none().px(5).rounded(4).bg(t.raised).text_size(10).text_color(t.accent).child(g.plan)))
       .when(folded || arrows || this.hovered === id, (e) => e.child(svg(`mods/${MOD}/icons/${folded ? "chevron-right" : "chevron-down"}.svg`).size(12).text_color(t.dim)));
     const s = folded ? g.summary : null;
@@ -572,6 +586,7 @@ export default class UsageLimits extends View {
     if (terminal !== this.terminal) {
       this.terminal = terminal;
       this.session = null;
+      this.account = null;
       this.sessionChoices = null;
       this.sessionChoosing = false;
       this.sessionManual = false;

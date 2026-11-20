@@ -120,7 +120,8 @@ function spendGroup(p, st, now) {
 
 // The hover panel: everything known, less what was taken out of the panel.
 // What's hidden from the bar still shows here.
-export function cardModel(states, now, providers = PROVIDERS, prefs = effectivePrefs()) {
+// active: the provider id of the Claude account the focused session runs on, or null.
+export function cardModel(states, now, providers = PROVIDERS, prefs = effectivePrefs(), active = null) {
   const groups = [];
   for (const p of providers) {
     if (!inPanel(prefs, p.id)) continue;
@@ -147,7 +148,7 @@ export function cardModel(states, now, providers = PROVIDERS, prefs = effectiveP
     }
     g.rows = windows.map((w) => cardRow(w, now));
     const t = tightest(windows, now);
-    groups.push({ ...g, kind: "limits", folded: isFolded(prefs, p.id), summary: t ? cardRow(t, now) : null });
+    groups.push({ ...g, kind: "limits", ...(p.id === active ? { active: true } : {}), folded: isFolded(prefs, p.id), summary: t ? cardRow(t, now) : null });
   }
   return { groups, empty: groups.length === 0, arrows: groups.length >= 3 };
 }
@@ -159,7 +160,8 @@ export function panelOnEnter(panel, leftAt, nowMs, closeDelay) {
 }
 
 // ProviderState: { report: Report|null, lastGood: Report|null, installed: true|false|null }
-export function barModel(states, prefs, now, providers = PROVIDERS) {
+// active: as for cardModel; that group is marked as the one in use.
+export function barModel(states, prefs, now, providers = PROVIDERS, active = null) {
   const groups = [];
   let spendOn = null; // worked out once, only if a spend provider is listed
   for (const p of providers) {
@@ -190,13 +192,14 @@ export function barModel(states, prefs, now, providers = PROVIDERS) {
       .filter((w) => isShown(prefs, p.id, w.id))
       .map((w) => segmentView(w, now, prefs.showResetTime));
     const dim = mark === "!" || (source != null && now - source.observedAt > STALE_AFTER);
-    groups.push({ providerId: p.id, name: p.name, icon: p.icon, mark, dim, segments });
+    groups.push({ providerId: p.id, name: p.name, icon: p.icon, mark, dim, segments, ...(p.id === active ? { active: true } : {}) });
   }
   return { groups, empty: groups.length === 0 };
 }
 
 // Rough text widths at 11.8px (labels 10.5px): enough to pick a density, not to lay out.
 const GROUP = 20; // icon + gaps
+const ACTIVE = 15; // the in-use dot and its padding
 const spendWidth = (g) => 8 + 6.5 * "today".length + 7 * g.spend.length + 12;
 function segmentWidth(s, density) {
   const text = 7 * (density === 3 ? s.brief : s.text).length + 12;
@@ -208,7 +211,7 @@ function segmentWidth(s, density) {
 // 0 = label + bar + percent, 1 = no bars, 2 = no labels, 3 = no time on calm windows.
 export function chooseDensity(model, widthPx, showBars = true) {
   for (const d of showBars ? [0, 1, 2, 3] : [1, 2, 3]) {
-    const need = model.groups.reduce((sum, g) => sum + GROUP + (g.spend != null ? spendWidth(g) : 0) + g.segments.reduce((a, s) => a + segmentWidth(s, d), 0), 0);
+    const need = model.groups.reduce((sum, g) => sum + GROUP + (g.active ? ACTIVE : 0) + (g.spend != null ? spendWidth(g) : 0) + g.segments.reduce((a, s) => a + segmentWidth(s, d), 0), 0);
     if (need <= widthPx) return d;
   }
   return 3;

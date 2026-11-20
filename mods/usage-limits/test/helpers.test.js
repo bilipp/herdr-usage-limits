@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, utimesSync } from "node:fs";
+import { rmSync, mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MOD, HERE } from "./_util.js";
@@ -141,7 +141,19 @@ test("session helper, claude: several config dirs → the one holding the pid's 
   const work = claudeHome("claude-session-compacted.jsonl");
   const r = session(["claude", "123", other, work], { CLAUDE_CONFIG_DIR: claudeHome("claude-session.jsonl") });
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /^tokens=10364 /, "from the given dirs, not CLAUDE_CONFIG_DIR");
+  assert.match(r.stdout, /^account=2\ntokens=10364 /, "from the given dirs, not CLAUDE_CONFIG_DIR, named by its place");
+});
+
+test("session helper, claude: the account is named even before the session has numbers", () => {
+  const work = claudeHome("claude-session.jsonl");
+  rmSync(join(work, "projects"), { recursive: true });
+  const r = session(["claude", "123", mkdtempSync(join(tmpdir(), "ul-claude-empty-")), work], {});
+  assert.deepEqual([r.status, r.stdout], [1, "account=2\n"]);
+});
+
+test("session helper, claude: no config dirs given → no account line", () => {
+  const r = session(["claude", "123"], { CLAUDE_CONFIG_DIR: claudeHome("claude-session.jsonl") });
+  assert.doesNotMatch(r.stdout, /account=/);
 });
 
 test("session helper, claude: config dirs with ~/ are under HOME", () => {
@@ -150,7 +162,7 @@ test("session helper, claude: config dirs with ~/ are under HOME", () => {
   spawnSync("mv", [dir, join(home, ".claude-work")]);
   const r = session(["claude", "123", "~/.claude", "~/.claude-work"], { HOME: home });
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /^tokens=182010 /);
+  assert.match(r.stdout, /^account=2\ntokens=182010 /);
 });
 
 test("session helper, claude: no given dir has the pid → exit 1", () => {

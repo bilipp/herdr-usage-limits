@@ -199,6 +199,9 @@ in the block's props. Each gets its own row on the bar and its own section in th
 - `~/.claude` is asked with `CLAUDE_CONFIG_DIR` unset, as Claude Code's default sign-in
   expects (on macOS its keychain entry is named after that variable when it is set).
 - The session block finds the focused session in whichever of these folders holds it.
+- The account the focused terminal's Claude Code runs on is marked: a dot and a raised
+  background on its bar group, a dot and "this session" beside its name in the panel, and
+  its name in the session block. Another terminal, or no Claude Code in it: no mark.
 - Without `claudeAccounts`, nothing changes: one Claude row, from Herdr's own environment.
 
 ## What it runs

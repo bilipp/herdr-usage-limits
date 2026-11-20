@@ -50,3 +50,6 @@ export function configureProviders(props) {
 
 // The config dirs session.sh should look in for a Claude session: none means its default.
 export const claudeConfigDirs = (providers = PROVIDERS) => providers.filter((p) => p.configDir).map((p) => p.configDir);
+
+// The Claude provider at a place (from 1) in claudeConfigDirs(), as session.sh names it. Else null.
+export const claudeAccountAt = (n, providers = PROVIDERS) => providers.filter((p) => p.configDir)[n - 1] ?? null;

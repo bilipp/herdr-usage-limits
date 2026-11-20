@@ -6,7 +6,8 @@
 #   pi:       tokens=N calls=N [model=<id>]
 #
 # Usage: session.sh claude|codex|opencode|pi <pid of the agent in the terminal>
-#        session.sh claude <pid> [config dir...]   (several accounts: the first that ran it)
+#        session.sh claude <pid> [config dir...]   (several accounts: the first that ran it,
+#                                                   named first as account=<its place, from 1>)
 #
 # Session files hold the whole conversation. Only numbers leave this script,
 # except Codex's unbound session picker (IDs and titles, never message bodies).
@@ -55,6 +56,7 @@ function own(s, k,   i, t) {
 }'
 
 claude() {
+  given=$#
   if [ $# -eq 0 ]; then
     # On Windows, Git sh's $HOME can be a network drive while Claude Code keeps
     # its files under %USERPROFILE%, so that wins when it has a .claude folder.
@@ -68,7 +70,9 @@ claude() {
   # A running Claude Code keeps sessions/<its pid>.json in its own config dir only,
   # so the folder that has it is the account this session belongs to.
   dir=
+  n=0
   for d in "$@"; do
+    n=$((n + 1))
     case $d in
       "~") d=$HOME ;;
       "~/"*) d=$HOME/${d#"~/"} ;;
@@ -76,6 +80,8 @@ claude() {
     if [ -f "$d/sessions/$pid.json" ]; then dir=$d; break; fi
   done
   [ -n "$dir" ] || exit 1
+  # Several accounts: which one runs it (its place in the list), even before it has numbers.
+  [ "$given" -gt 0 ] && echo "account=$n"
   id=$(sed -n 's/.*"sessionId":"\([^"]*\)".*/\1/p' "$dir/sessions/$pid.json")
   case "$id" in '' | *[!0-9a-zA-Z-]*) exit 1 ;; esac
   for file in "$dir"/projects/*/"$id".jsonl; do

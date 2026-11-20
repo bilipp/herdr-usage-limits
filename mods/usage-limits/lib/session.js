@@ -34,8 +34,10 @@ function context(s) {
   return { text: `${p}%`, detail: `${tokens(s.tokens)} of ${tokens(s.window)}`, fill: Math.min(1, s.tokens / s.window), level: level(p) };
 }
 
-// who: "Pi · demo-model", "Pi" without a model, null for Claude and Codex.
+// who: "Pi · demo-model", "Pi" without a model, the account's name for Claude with
+// several accounts ("Claude Work"), else null for Claude and Codex.
 function who(s) {
+  if (s.app === "claude") return typeof s.account === "string" && s.account ? s.account : null;
   const name = Object.hasOwn(AGENT_NAMES, s.app) ? AGENT_NAMES[s.app] : null;
   return name && s.model ? `${name} · ${s.model}` : name;
 }
